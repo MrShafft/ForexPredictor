@@ -7,6 +7,9 @@ from plotly.subplots import make_subplots
 import warnings
 warnings.filterwarnings('ignore')
 
+# Import authentication
+from auth.authentication import require_authentication, show_user_profile
+
 # Import custom modules
 from data.mt5_connector import MT5Connector
 from analysis.technical_indicators import TechnicalIndicators
@@ -23,6 +26,15 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
+# Authentication check
+authenticated, username, auth_system = require_authentication()
+
+if not authenticated:
+    st.stop()
+
+# Welcome message
+st.sidebar.success(f"Welcome, {username}!")
 
 # Initialize session state
 if 'mt5_connector' not in st.session_state:
@@ -80,7 +92,7 @@ st.session_state.selected_timeframe = selected_timeframe
 data_range = st.sidebar.slider("Data Range (Days)", 1, 30, 7)
 
 # Navigation
-page = st.sidebar.radio("Navigation", ["📊 Charts & Analysis", "🤖 ML Predictions", "🤖 Auto Trading", "💼 Portfolio", "📈 Performance"])
+page = st.sidebar.radio("Navigation", ["📊 Charts & Analysis", "🤖 ML Predictions", "🤖 Auto Trading", "💼 Portfolio", "📈 Performance", "👤 Profile"])
 
 # Quick Share Section in Sidebar
 st.sidebar.markdown("---")
@@ -669,6 +681,10 @@ elif page == "📈 Performance":
         st.metric("Sharpe Ratio", f"{risk_metrics.get('sharpe_ratio', 0):.2f}")
     with col3:
         st.metric("Profit Factor", f"{risk_metrics.get('profit_factor', 0):.2f}")
+
+elif page == "👤 Profile":
+    st.header("User Profile & Account Settings")
+    show_user_profile(auth_system, username)
 
 # Footer
 st.sidebar.markdown("---")

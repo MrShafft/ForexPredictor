@@ -1,0 +1,1 @@
+# Authentication module for Forex Trading Simulator
