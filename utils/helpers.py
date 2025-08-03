@@ -281,3 +281,29 @@ def create_whatsapp_share_url(message):
     import urllib.parse
     encoded_message = urllib.parse.quote(message)
     return f"https://wa.me/?text={encoded_message}"
+
+def create_whatsapp_share_button(message, button_text="Share on WhatsApp"):
+    """Create a WhatsApp share button with JavaScript"""
+    import urllib.parse
+    encoded_message = urllib.parse.quote(message)
+    whatsapp_url = f"https://wa.me/?text={encoded_message}"
+    
+    button_html = f"""
+    <div style="margin: 10px 0;">
+        <a href="{whatsapp_url}" target="_blank" style="
+            display: inline-block;
+            background-color: #25D366;
+            color: white;
+            padding: 10px 20px;
+            text-decoration: none;
+            border-radius: 5px;
+            font-weight: bold;
+            font-size: 14px;
+            transition: background-color 0.3s;
+        " onmouseover="this.style.backgroundColor='#128C7E'" 
+           onmouseout="this.style.backgroundColor='#25D366'">
+            📱 {button_text}
+        </a>
+    </div>
+    """
+    return button_html
