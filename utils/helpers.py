@@ -241,3 +241,43 @@ def export_data_to_csv(data, filename):
         return None
     
     return df.to_csv(index=False)
+
+def generate_whatsapp_share_message(symbol, current_price, price_change_pct, portfolio_balance=None, prediction=None):
+    """Generate a formatted message for WhatsApp sharing"""
+    
+    # Price movement emoji
+    if price_change_pct > 0:
+        trend_emoji = "📈"
+        trend_text = "UP"
+    elif price_change_pct < 0:
+        trend_emoji = "📉"
+        trend_text = "DOWN"
+    else:
+        trend_emoji = "➡️"
+        trend_text = "FLAT"
+    
+    # Build the message
+    message = f"🔥 Forex Trading Update 🔥\n\n"
+    message += f"💱 {symbol}: {current_price:.5f}\n"
+    message += f"{trend_emoji} Change: {price_change_pct:+.2f}% {trend_text}\n\n"
+    
+    # Add portfolio info if provided
+    if portfolio_balance:
+        message += f"💼 Portfolio: {format_currency(portfolio_balance)}\n"
+    
+    # Add prediction if provided
+    if prediction:
+        pred_trend = "📈 BULLISH" if prediction > current_price else "📉 BEARISH"
+        message += f"🤖 ML Prediction: {pred_trend}\n"
+        message += f"Target: {prediction:.5f}\n\n"
+    
+    message += f"⚡ Trading with Forex Simulator\n"
+    message += f"🚀 Real-time analysis & predictions"
+    
+    return message
+
+def create_whatsapp_share_url(message):
+    """Create a WhatsApp share URL with the message"""
+    import urllib.parse
+    encoded_message = urllib.parse.quote(message)
+    return f"https://wa.me/?text={encoded_message}"

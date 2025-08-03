@@ -13,7 +13,7 @@ from analysis.technical_indicators import TechnicalIndicators
 from analysis.ml_predictions import MLPredictor
 from trading.portfolio import Portfolio
 from utils.charts import ChartUtils
-from utils.helpers import format_currency, calculate_percentage_change
+from utils.helpers import format_currency, calculate_percentage_change, generate_whatsapp_share_message, create_whatsapp_share_url
 
 # Page configuration
 st.set_page_config(
@@ -72,6 +72,31 @@ data_range = st.sidebar.slider("Data Range (Days)", 1, 30, 7)
 
 # Navigation
 page = st.sidebar.radio("Navigation", ["📊 Charts & Analysis", "🤖 ML Predictions", "💼 Portfolio", "📈 Performance"])
+
+# Quick Share Section in Sidebar
+st.sidebar.markdown("---")
+st.sidebar.subheader("📱 Quick Share")
+if st.sidebar.button("Share Current Analysis", use_container_width=True):
+    # Get current data for sharing
+    try:
+        df = st.session_state.mt5_connector.get_rates(st.session_state.selected_symbol, st.session_state.selected_timeframe, 7)
+        if df is not None and not df.empty:
+            current_price = df['close'].iloc[-1]
+            prev_price = df['close'].iloc[-2] if len(df) > 1 else current_price
+            price_change_pct = ((current_price - prev_price) / prev_price) * 100 if prev_price != 0 else 0
+            portfolio_balance = st.session_state.portfolio.get_equity()
+            
+            quick_message = generate_whatsapp_share_message(
+                st.session_state.selected_symbol, 
+                current_price, 
+                price_change_pct, 
+                portfolio_balance=portfolio_balance
+            )
+            quick_url = create_whatsapp_share_url(quick_message)
+            st.markdown(f'<meta http-equiv="refresh" content="0; url={quick_url}">', unsafe_allow_html=True)
+            st.sidebar.success("Opening WhatsApp...")
+    except Exception as e:
+        st.sidebar.error("Unable to generate share content")
 
 # Main Content
 st.title("💹 Forex Trading Simulator")
@@ -211,6 +236,27 @@ if page == "📊 Charts & Analysis":
                 else:
                     st.error("Failed to open position. Check your balance.")
         
+        # WhatsApp Share Section
+        st.subheader("📱 Share Analysis")
+        col1, col2 = st.columns([3, 1])
+        
+        with col1:
+            st.write("Share your trading analysis with friends and colleagues")
+        
+        with col2:
+            portfolio_balance = st.session_state.portfolio.get_equity()
+            whatsapp_message = generate_whatsapp_share_message(
+                selected_symbol, 
+                current_price, 
+                price_change_pct, 
+                portfolio_balance=portfolio_balance
+            )
+            whatsapp_url = create_whatsapp_share_url(whatsapp_message)
+            
+            if st.button("📱 Share on WhatsApp", use_container_width=True):
+                st.markdown(f'<meta http-equiv="refresh" content="0; url={whatsapp_url}">', unsafe_allow_html=True)
+                st.success("Opening WhatsApp...")
+        
     else:
         st.error("Failed to fetch market data. Please check your MT5 connection.")
 
@@ -269,6 +315,28 @@ elif page == "🤖 ML Predictions":
                     st.metric("MAE", f"{confidence.get('mae', 0):.5f}")
                 with col3:
                     st.metric("RMSE", f"{confidence.get('rmse', 0):.5f}")
+                
+                # WhatsApp Share for Predictions
+                st.subheader("📱 Share Prediction")
+                col1, col2 = st.columns([3, 1])
+                
+                with col1:
+                    st.write("Share your ML prediction analysis with others")
+                
+                with col2:
+                    portfolio_balance = st.session_state.portfolio.get_equity()
+                    prediction_message = generate_whatsapp_share_message(
+                        selected_symbol, 
+                        current_price, 
+                        price_change_pct, 
+                        portfolio_balance=portfolio_balance,
+                        prediction=predicted_price
+                    )
+                    prediction_url = create_whatsapp_share_url(prediction_message)
+                    
+                    if st.button("📱 Share Prediction", use_container_width=True):
+                        st.markdown(f'<meta http-equiv="refresh" content="0; url={prediction_url}">', unsafe_allow_html=True)
+                        st.success("Opening WhatsApp...")
             else:
                 st.error("Failed to generate predictions. Not enough data available.")
     else:
@@ -336,14 +404,34 @@ elif page == "💼 Portfolio":
         st.dataframe(history_df, use_container_width=True)
         
         # Export functionality
-        if st.button("📥 Export Trade History"):
-            csv = history_df.to_csv(index=False)
-            st.download_button(
-                label="Download CSV",
-                data=csv,
-                file_name=f"trade_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                mime="text/csv"
-            )
+        col1, col2 = st.columns(2)
+        with col1:
+            if st.button("📥 Export Trade History"):
+                csv = history_df.to_csv(index=False)
+                st.download_button(
+                    label="Download CSV",
+                    data=csv,
+                    file_name=f"trade_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                    mime="text/csv"
+                )
+        
+        with col2:
+            # Portfolio WhatsApp Share
+            total_pnl = sum([trade['profit'] for trade in history])
+            win_rate = len([t for t in history if t['profit'] > 0]) / len(history) * 100
+            
+            portfolio_message = f"💼 My Trading Portfolio Update\n\n"
+            portfolio_message += f"💰 Current Balance: {format_currency(equity)}\n"
+            portfolio_message += f"📊 Total Trades: {len(history)}\n"
+            portfolio_message += f"🎯 Win Rate: {win_rate:.1f}%\n"
+            portfolio_message += f"💵 Total P&L: {format_currency(total_pnl)}\n\n"
+            portfolio_message += f"🚀 Trading with Forex Simulator"
+            
+            portfolio_url = create_whatsapp_share_url(portfolio_message)
+            
+            if st.button("📱 Share Portfolio", use_container_width=True):
+                st.markdown(f'<meta http-equiv="refresh" content="0; url={portfolio_url}">', unsafe_allow_html=True)
+                st.success("Opening WhatsApp...")
     else:
         st.info("No trade history available.")
 
