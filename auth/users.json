@@ -1,1 +1,12 @@
-{}
+{
+  "mt": {
+    "password_hash": "15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225",
+    "email": "bgitonga613@gmail.com",
+    "full_name": "ben mut",
+    "created_at": "2025-08-03T11:02:29.276108",
+    "last_login": "2025-08-03T11:04:40.971003",
+    "is_active": true,
+    "login_attempts": 0,
+    "locked_until": null
+  }
+}
