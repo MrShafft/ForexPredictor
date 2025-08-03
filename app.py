@@ -1,0 +1,428 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+from datetime import datetime, timedelta
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+import warnings
+warnings.filterwarnings('ignore')
+
+# Import custom modules
+from data.mt5_connector import MT5Connector
+from analysis.technical_indicators import TechnicalIndicators
+from analysis.ml_predictions import MLPredictor
+from trading.portfolio import Portfolio
+from utils.charts import ChartUtils
+from utils.helpers import format_currency, calculate_percentage_change
+
+# Page configuration
+st.set_page_config(
+    page_title="Forex Trading Simulator",
+    page_icon="💹",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+# Initialize session state
+if 'mt5_connector' not in st.session_state:
+    st.session_state.mt5_connector = MT5Connector()
+    
+if 'portfolio' not in st.session_state:
+    st.session_state.portfolio = Portfolio()
+
+if 'selected_symbol' not in st.session_state:
+    st.session_state.selected_symbol = "EURUSD"
+
+if 'selected_timeframe' not in st.session_state:
+    st.session_state.selected_timeframe = "1H"
+
+# Sidebar
+st.sidebar.title("🔧 Trading Controls")
+
+# MT5 Connection Status
+mt5_status = st.session_state.mt5_connector.check_connection()
+if mt5_status:
+    st.sidebar.success("✅ MT5 Connected")
+else:
+    st.sidebar.error("❌ MT5 Disconnected")
+    if st.sidebar.button("Reconnect MT5"):
+        st.session_state.mt5_connector.connect()
+        st.rerun()
+
+# Symbol Selection
+symbols = ["EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "NZDUSD", "EURGBP", "EURJPY", "GBPJPY"]
+selected_symbol = st.sidebar.selectbox("Currency Pair", symbols, index=symbols.index(st.session_state.selected_symbol))
+st.session_state.selected_symbol = selected_symbol
+
+# Timeframe Selection
+timeframes = {
+    "1M": "1 Minute",
+    "5M": "5 Minutes", 
+    "15M": "15 Minutes",
+    "1H": "1 Hour",
+    "4H": "4 Hours",
+    "1D": "1 Day"
+}
+selected_timeframe = st.sidebar.selectbox("Timeframe", list(timeframes.keys()), 
+                                        index=list(timeframes.keys()).index(st.session_state.selected_timeframe))
+st.session_state.selected_timeframe = selected_timeframe
+
+# Data Range
+data_range = st.sidebar.slider("Data Range (Days)", 1, 30, 7)
+
+# Navigation
+page = st.sidebar.radio("Navigation", ["📊 Charts & Analysis", "🤖 ML Predictions", "💼 Portfolio", "📈 Performance"])
+
+# Main Content
+st.title("💹 Forex Trading Simulator")
+
+if page == "📊 Charts & Analysis":
+    st.header(f"Chart Analysis - {selected_symbol}")
+    
+    # Get data
+    with st.spinner("Fetching market data..."):
+        df = st.session_state.mt5_connector.get_rates(selected_symbol, selected_timeframe, data_range)
+    
+    if df is not None and not df.empty:
+        # Display current price info
+        current_price = df['close'].iloc[-1]
+        prev_price = df['close'].iloc[-2] if len(df) > 1 else current_price
+        price_change = current_price - prev_price
+        price_change_pct = (price_change / prev_price) * 100 if prev_price != 0 else 0
+        
+        col1, col2, col3, col4 = st.columns(4)
+        with col1:
+            st.metric("Current Price", f"{current_price:.5f}")
+        with col2:
+            st.metric("Change", f"{price_change:+.5f}", f"{price_change_pct:+.2f}%")
+        with col3:
+            st.metric("High", f"{df['high'].max():.5f}")
+        with col4:
+            st.metric("Low", f"{df['low'].min():.5f}")
+        
+        # Technical Indicators
+        indicators = TechnicalIndicators(df)
+        
+        # Chart options
+        st.subheader("📈 Interactive Chart")
+        col1, col2 = st.columns(2)
+        with col1:
+            show_sma = st.checkbox("Simple Moving Average (20)", True)
+            show_rsi = st.checkbox("RSI", True)
+        with col2:
+            show_ema = st.checkbox("Exponential Moving Average (20)", True)
+            show_macd = st.checkbox("MACD", True)
+        
+        # Create chart
+        chart_utils = ChartUtils()
+        fig = chart_utils.create_candlestick_chart(df, selected_symbol)
+        
+        # Add indicators
+        if show_sma:
+            sma_data = indicators.sma(20)
+            if sma_data is not None:
+                fig.add_trace(go.Scatter(
+                    x=df.index, y=sma_data,
+                    name="SMA(20)", line=dict(color="orange", width=2)
+                ))
+        
+        if show_ema:
+            ema_data = indicators.ema(20)
+            if ema_data is not None:
+                fig.add_trace(go.Scatter(
+                    x=df.index, y=ema_data,
+                    name="EMA(20)", line=dict(color="purple", width=2)
+                ))
+        
+        # Add subplots for RSI and MACD
+        if show_rsi or show_macd:
+            rows = 2 if (show_rsi and show_macd) else 1
+            subplot_fig = make_subplots(
+                rows=2 + rows, cols=1,
+                shared_xaxes=True,
+                vertical_spacing=0.03,
+                row_heights=[0.7] + [0.15] * (1 + rows),
+                subplot_titles=(['Price'] + (['RSI'] if show_rsi else []) + (['MACD'] if show_macd else []))
+            )
+            
+            # Add main chart traces
+            for trace in fig.data:
+                subplot_fig.add_trace(trace, row=1, col=1)
+            
+            current_row = 2
+            
+            if show_rsi:
+                rsi_data = indicators.rsi()
+                if rsi_data is not None:
+                    subplot_fig.add_trace(go.Scatter(
+                        x=df.index, y=rsi_data,
+                        name="RSI", line=dict(color="green")
+                    ), row=current_row, col=1)
+                    subplot_fig.add_hline(y=70, line_dash="dash", line_color="red", row=current_row, col=1)
+                    subplot_fig.add_hline(y=30, line_dash="dash", line_color="green", row=current_row, col=1)
+                    current_row += 1
+            
+            if show_macd:
+                macd_line, macd_signal, macd_histogram = indicators.macd()
+                if all(x is not None for x in [macd_line, macd_signal, macd_histogram]):
+                    subplot_fig.add_trace(go.Scatter(
+                        x=df.index, y=macd_line,
+                        name="MACD", line=dict(color="blue")
+                    ), row=current_row, col=1)
+                    subplot_fig.add_trace(go.Scatter(
+                        x=df.index, y=macd_signal,
+                        name="Signal", line=dict(color="red")
+                    ), row=current_row, col=1)
+                    subplot_fig.add_trace(go.Bar(
+                        x=df.index, y=macd_histogram,
+                        name="Histogram", marker_color="gray"
+                    ), row=current_row, col=1)
+            
+            subplot_fig.update_layout(height=800, showlegend=True)
+            st.plotly_chart(subplot_fig, use_container_width=True)
+        else:
+            fig.update_layout(height=600)
+            st.plotly_chart(fig, use_container_width=True)
+        
+        # Trading Actions
+        st.subheader("💰 Quick Trade")
+        col1, col2, col3 = st.columns(3)
+        
+        with col1:
+            trade_amount = st.number_input("Trade Amount (Lots)", min_value=0.01, max_value=10.0, value=0.1, step=0.01)
+        
+        with col2:
+            if st.button("🟢 BUY", use_container_width=True):
+                success = st.session_state.portfolio.open_position(
+                    selected_symbol, "BUY", trade_amount, current_price
+                )
+                if success:
+                    st.success(f"Opened BUY position: {trade_amount} lots of {selected_symbol}")
+                else:
+                    st.error("Failed to open position. Check your balance.")
+        
+        with col3:
+            if st.button("🔴 SELL", use_container_width=True):
+                success = st.session_state.portfolio.open_position(
+                    selected_symbol, "SELL", trade_amount, current_price
+                )
+                if success:
+                    st.success(f"Opened SELL position: {trade_amount} lots of {selected_symbol}")
+                else:
+                    st.error("Failed to open position. Check your balance.")
+        
+    else:
+        st.error("Failed to fetch market data. Please check your MT5 connection.")
+
+elif page == "🤖 ML Predictions":
+    st.header(f"ML Price Predictions - {selected_symbol}")
+    
+    with st.spinner("Fetching data for predictions..."):
+        df = st.session_state.mt5_connector.get_rates(selected_symbol, selected_timeframe, 30)
+    
+    if df is not None and not df.empty:
+        predictor = MLPredictor()
+        
+        # Model selection
+        model_type = st.selectbox("Prediction Model", ["Linear Regression", "Random Forest", "LSTM"])
+        prediction_hours = st.slider("Prediction Horizon (Hours)", 1, 24, 6)
+        
+        if st.button("🔮 Generate Predictions"):
+            with st.spinner("Training model and generating predictions..."):
+                predictions = predictor.predict_prices(df, model_type, prediction_hours)
+            
+            if predictions is not None:
+                # Display predictions
+                col1, col2 = st.columns(2)
+                
+                with col1:
+                    st.subheader("📊 Prediction Results")
+                    current_price = df['close'].iloc[-1]
+                    predicted_price = predictions[-1]
+                    price_change = predicted_price - current_price
+                    price_change_pct = (price_change / current_price) * 100
+                    
+                    st.metric("Current Price", f"{current_price:.5f}")
+                    st.metric("Predicted Price", f"{predicted_price:.5f}", 
+                             f"{price_change:+.5f} ({price_change_pct:+.2f}%)")
+                
+                with col2:
+                    st.subheader("🎯 Trading Recommendation")
+                    if price_change_pct > 0.1:
+                        st.success("📈 BUY Signal - Price expected to rise")
+                    elif price_change_pct < -0.1:
+                        st.error("📉 SELL Signal - Price expected to fall")
+                    else:
+                        st.info("➡️ HOLD - Price expected to remain stable")
+                
+                # Prediction chart
+                prediction_chart = predictor.create_prediction_chart(df, predictions, selected_symbol)
+                st.plotly_chart(prediction_chart, use_container_width=True)
+                
+                # Model confidence
+                confidence = predictor.get_model_confidence()
+                st.subheader("🎯 Model Performance")
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    st.metric("Accuracy", f"{confidence.get('accuracy', 0):.2%}")
+                with col2:
+                    st.metric("MAE", f"{confidence.get('mae', 0):.5f}")
+                with col3:
+                    st.metric("RMSE", f"{confidence.get('rmse', 0):.5f}")
+            else:
+                st.error("Failed to generate predictions. Not enough data available.")
+    else:
+        st.error("Failed to fetch market data for predictions.")
+
+elif page == "💼 Portfolio":
+    st.header("Portfolio Management")
+    
+    # Portfolio summary
+    balance = st.session_state.portfolio.get_balance()
+    equity = st.session_state.portfolio.get_equity()
+    margin = st.session_state.portfolio.get_margin()
+    free_margin = st.session_state.portfolio.get_free_margin()
+    
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.metric("Balance", format_currency(balance))
+    with col2:
+        st.metric("Equity", format_currency(equity))
+    with col3:
+        st.metric("Margin", format_currency(margin))
+    with col4:
+        st.metric("Free Margin", format_currency(free_margin))
+    
+    # Open positions
+    st.subheader("📊 Open Positions")
+    positions = st.session_state.portfolio.get_positions()
+    
+    if positions:
+        positions_df = pd.DataFrame(positions)
+        
+        # Update positions with current prices
+        for idx, position in enumerate(positions):
+            current_data = st.session_state.mt5_connector.get_current_price(position['symbol'])
+            if current_data:
+                current_price = current_data['bid'] if position['type'] == 'SELL' else current_data['ask']
+                positions_df.loc[idx, 'current_price'] = current_price
+                positions_df.loc[idx, 'profit'] = st.session_state.portfolio.calculate_profit(position, current_price)
+        
+        # Display positions table
+        st.dataframe(positions_df, use_container_width=True)
+        
+        # Close position functionality
+        st.subheader("🔄 Close Positions")
+        position_to_close = st.selectbox("Select Position to Close", 
+                                       [f"{p['symbol']} - {p['type']} - {p['volume']}" for p in positions])
+        
+        if st.button("Close Selected Position"):
+            position_idx = [f"{p['symbol']} - {p['type']} - {p['volume']}" for p in positions].index(position_to_close)
+            success = st.session_state.portfolio.close_position(position_idx)
+            if success:
+                st.success("Position closed successfully!")
+                st.rerun()
+            else:
+                st.error("Failed to close position.")
+    else:
+        st.info("No open positions. Start trading to see your positions here.")
+    
+    # Trade history
+    st.subheader("📈 Trade History")
+    history = st.session_state.portfolio.get_trade_history()
+    
+    if history:
+        history_df = pd.DataFrame(history)
+        st.dataframe(history_df, use_container_width=True)
+        
+        # Export functionality
+        if st.button("📥 Export Trade History"):
+            csv = history_df.to_csv(index=False)
+            st.download_button(
+                label="Download CSV",
+                data=csv,
+                file_name=f"trade_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                mime="text/csv"
+            )
+    else:
+        st.info("No trade history available.")
+
+elif page == "📈 Performance":
+    st.header("Performance Analytics")
+    
+    # Performance metrics
+    portfolio_stats = st.session_state.portfolio.get_performance_stats()
+    
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.metric("Total Trades", portfolio_stats.get('total_trades', 0))
+    with col2:
+        st.metric("Win Rate", f"{portfolio_stats.get('win_rate', 0):.1%}")
+    with col3:
+        st.metric("Total P&L", format_currency(portfolio_stats.get('total_pnl', 0)))
+    with col4:
+        st.metric("Best Trade", format_currency(portfolio_stats.get('best_trade', 0)))
+    
+    # Equity curve
+    st.subheader("📊 Equity Curve")
+    equity_data = st.session_state.portfolio.get_equity_curve()
+    
+    if equity_data:
+        equity_df = pd.DataFrame(equity_data)
+        equity_fig = go.Figure()
+        equity_fig.add_trace(go.Scatter(
+            x=equity_df['timestamp'],
+            y=equity_df['equity'],
+            mode='lines',
+            name='Equity',
+            line=dict(color='green', width=2)
+        ))
+        equity_fig.update_layout(
+            title="Account Equity Over Time",
+            xaxis_title="Time",
+            yaxis_title="Equity (USD)",
+            height=400
+        )
+        st.plotly_chart(equity_fig, use_container_width=True)
+    else:
+        st.info("Start trading to see your equity curve.")
+    
+    # Monthly performance
+    st.subheader("📅 Monthly Performance")
+    monthly_stats = st.session_state.portfolio.get_monthly_performance()
+    
+    if monthly_stats:
+        monthly_df = pd.DataFrame(monthly_stats)
+        
+        monthly_fig = go.Figure()
+        monthly_fig.add_trace(go.Bar(
+            x=monthly_df['month'],
+            y=monthly_df['pnl'],
+            marker_color=['green' if x > 0 else 'red' for x in monthly_df['pnl']]
+        ))
+        monthly_fig.update_layout(
+            title="Monthly P&L",
+            xaxis_title="Month",
+            yaxis_title="P&L (USD)",
+            height=400
+        )
+        st.plotly_chart(monthly_fig, use_container_width=True)
+    else:
+        st.info("No monthly performance data available yet.")
+    
+    # Risk metrics
+    st.subheader("⚠️ Risk Metrics")
+    risk_metrics = st.session_state.portfolio.get_risk_metrics()
+    
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.metric("Max Drawdown", f"{risk_metrics.get('max_drawdown', 0):.1%}")
+    with col2:
+        st.metric("Sharpe Ratio", f"{risk_metrics.get('sharpe_ratio', 0):.2f}")
+    with col3:
+        st.metric("Profit Factor", f"{risk_metrics.get('profit_factor', 0):.2f}")
+
+# Footer
+st.sidebar.markdown("---")
+st.sidebar.markdown("💹 **Forex Trading Simulator**")
+st.sidebar.markdown("*For educational purposes only*")
