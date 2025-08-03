@@ -2,7 +2,7 @@
 
 ## Overview
 
-This is a comprehensive Forex trading simulation platform built with Streamlit that provides real-time market data analysis, technical indicators, machine learning predictions, and portfolio management capabilities. The application connects to MetaTrader 5 (MT5) for live market data and includes sophisticated trading tools for risk management and performance tracking.
+This is a comprehensive Forex trading simulation platform built with Streamlit that provides real-time market data analysis, technical indicators, machine learning predictions, portfolio management, and automated trading capabilities. The application connects to MetaTrader 5 (MT5) for live market data and includes sophisticated trading tools for risk management, performance tracking, and automated order placement when market entry points are detected.
 
 ## User Preferences
 
@@ -34,6 +34,9 @@ Preferred communication style: Simple, everyday language.
 - **Portfolio Management**: Complete position tracking with margin calculations and risk management
 - **Position Sizing**: Automated calculation based on risk percentage and account balance
 - **Trade Execution Simulation**: Virtual trading environment with realistic margin requirements
+- **Automated Trading**: AI-powered system that detects market entry points and places orders automatically
+- **Multiple Strategies**: SMA crossover, RSI oversold/overbought, MACD signals, and support/resistance breakouts
+- **Risk Management**: Configurable risk per trade with automatic position sizing and stop-loss placement
 
 ### Utility Components
 - **Chart Utilities**: Reusable plotting functions with customizable themes and indicators
@@ -56,3 +59,25 @@ Preferred communication style: Simple, everyday language.
 ### Development Environment
 - **Python 3.x**: Core runtime environment
 - **Environment Variables**: MT5_PATH configuration for MetaTrader 5 installation path
+
+## Recent Changes (August 2025)
+
+### Automated Trading System Implementation
+- **Date**: August 3, 2025
+- **Feature Added**: Complete automated trading system with entry point detection
+- **Components**:
+  - `trading/auto_trader.py`: Core automated trading engine with multiple strategies
+  - Auto Trading page in main navigation with full control interface
+  - Real-time signal detection and trade execution capabilities
+  - Configurable risk management and strategy selection
+  - Auto trading log with trade history and performance tracking
+
+### WhatsApp Sharing Improvements
+- **Issue Fixed**: React error with HTML button hover events
+- **Solution**: Simplified HTML buttons without JavaScript hover effects
+- **Result**: Reliable cross-browser WhatsApp sharing functionality
+
+### User Request Fulfillment
+- **Request**: "Place orders for me when you see an entry point of the market"
+- **Implementation**: Full automated trading system with 4 strategies, configurable risk settings, and manual/automatic execution options
+- **Status**: Complete - system can now automatically detect and execute trades based on technical analysis

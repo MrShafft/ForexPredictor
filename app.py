@@ -12,6 +12,7 @@ from data.mt5_connector import MT5Connector
 from analysis.technical_indicators import TechnicalIndicators
 from analysis.ml_predictions import MLPredictor
 from trading.portfolio import Portfolio
+from trading.auto_trader import AutoTrader
 from utils.charts import ChartUtils
 from utils.helpers import format_currency, calculate_percentage_change, generate_whatsapp_share_message, create_whatsapp_share_button
 
@@ -29,6 +30,14 @@ if 'mt5_connector' not in st.session_state:
     
 if 'portfolio' not in st.session_state:
     st.session_state.portfolio = Portfolio()
+
+# Initialize auto trader
+if 'auto_trader' not in st.session_state:
+    st.session_state.auto_trader = AutoTrader(st.session_state.portfolio, st.session_state.mt5_connector)
+    
+# Initialize auto trading log
+if 'auto_trading_log' not in st.session_state:
+    st.session_state.auto_trading_log = []
 
 if 'selected_symbol' not in st.session_state:
     st.session_state.selected_symbol = "EURUSD"
@@ -71,7 +80,7 @@ st.session_state.selected_timeframe = selected_timeframe
 data_range = st.sidebar.slider("Data Range (Days)", 1, 30, 7)
 
 # Navigation
-page = st.sidebar.radio("Navigation", ["📊 Charts & Analysis", "🤖 ML Predictions", "💼 Portfolio", "📈 Performance"])
+page = st.sidebar.radio("Navigation", ["📊 Charts & Analysis", "🤖 ML Predictions", "🤖 Auto Trading", "💼 Portfolio", "📈 Performance"])
 
 # Quick Share Section in Sidebar
 st.sidebar.markdown("---")
@@ -333,6 +342,168 @@ elif page == "🤖 ML Predictions":
                 st.error("Failed to generate predictions. Not enough data available.")
     else:
         st.error("Failed to fetch market data for predictions.")
+
+elif page == "🤖 Auto Trading":
+    st.header("🤖 Automated Trading System")
+    
+    # Auto trading status
+    auto_trader_status = st.session_state.auto_trader.get_status()
+    
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        if auto_trader_status['is_active']:
+            st.success("🟢 Auto Trading: ACTIVE")
+        else:
+            st.error("🔴 Auto Trading: INACTIVE")
+    with col2:
+        st.metric("Active Strategies", len(auto_trader_status['active_strategies']))
+    with col3:
+        st.metric("Risk per Trade", f"{auto_trader_status['risk_per_trade']:.1f}%")
+    with col4:
+        st.metric("Min Confidence", f"{auto_trader_status['min_confidence']:.0f}%")
+    
+    # Auto trading controls
+    st.subheader("🎛️ Trading Controls")
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        if st.button("🟢 Start Auto Trading", use_container_width=True, disabled=auto_trader_status['is_active']):
+            st.session_state.auto_trader.start_auto_trading()
+            st.success("Auto trading started!")
+            st.rerun()
+    
+    with col2:
+        if st.button("🔴 Stop Auto Trading", use_container_width=True, disabled=not auto_trader_status['is_active']):
+            st.session_state.auto_trader.stop_auto_trading()
+            st.warning("Auto trading stopped!")
+            st.rerun()
+    
+    # Strategy configuration
+    st.subheader("⚙️ Strategy Settings")
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.write("**Active Strategies:**")
+        sma_crossover = st.checkbox("SMA Crossover", value=st.session_state.auto_trader.strategies['sma_crossover'])
+        rsi_signal = st.checkbox("RSI Oversold/Overbought", value=st.session_state.auto_trader.strategies['rsi_oversold_overbought'])
+        macd_signal = st.checkbox("MACD Signal", value=st.session_state.auto_trader.strategies['macd_signal'])
+        breakout_signal = st.checkbox("Support/Resistance Breakout", value=st.session_state.auto_trader.strategies['support_resistance'])
+        
+        # Update strategies
+        st.session_state.auto_trader.toggle_strategy('sma_crossover', sma_crossover)
+        st.session_state.auto_trader.toggle_strategy('rsi_oversold_overbought', rsi_signal)
+        st.session_state.auto_trader.toggle_strategy('macd_signal', macd_signal)
+        st.session_state.auto_trader.toggle_strategy('support_resistance', breakout_signal)
+    
+    with col2:
+        st.write("**Risk Management:**")
+        risk_per_trade = st.slider("Risk per Trade (%)", 0.1, 5.0, auto_trader_status['risk_per_trade'], 0.1)
+        min_confidence = st.slider("Minimum Confidence (%)", 50, 95, int(auto_trader_status['min_confidence']), 5)
+        
+        # Update risk settings
+        st.session_state.auto_trader.set_risk_per_trade(risk_per_trade / 100)
+        st.session_state.auto_trader.min_confidence = min_confidence / 100
+    
+    # Market analysis and signal detection
+    st.subheader("🔍 Market Analysis & Signals")
+    
+    if st.button("🔍 Scan for Entry Points", use_container_width=True):
+        with st.spinner("Analyzing market conditions..."):
+            # Analyze current symbol
+            signals = st.session_state.auto_trader.analyze_entry_points(
+                selected_symbol, 
+                selected_timeframe, 
+                data_range
+            )
+            
+            if signals:
+                st.success(f"Found {len(signals)} potential entry point(s)!")
+                
+                for i, signal in enumerate(signals):
+                    with st.expander(f"Signal {i+1}: {signal['strategy']} - {signal['signal']}", expanded=True):
+                        col1, col2, col3 = st.columns(3)
+                        
+                        with col1:
+                            st.write(f"**Strategy:** {signal['strategy']}")
+                            st.write(f"**Action:** {signal['signal']}")
+                            st.write(f"**Confidence:** {signal['confidence']:.1%}")
+                        
+                        with col2:
+                            st.write(f"**Entry Price:** {signal['entry_price']:.5f}")
+                            st.write(f"**Stop Loss:** {signal['stop_loss']:.5f}")
+                            st.write(f"**Take Profit:** {signal['take_profit']:.5f}")
+                        
+                        with col3:
+                            position_size = st.session_state.auto_trader.calculate_position_size(
+                                signal, 
+                                st.session_state.portfolio.get_equity()
+                            )
+                            st.write(f"**Position Size:** {position_size} lots")
+                            
+                            # Manual execution button
+                            if st.button(f"Execute {signal['signal']} Trade", key=f"execute_{i}"):
+                                result = st.session_state.auto_trader.execute_trade(signal)
+                                
+                                if result['status'] == 'executed':
+                                    st.success(f"Trade executed successfully!")
+                                    st.session_state.auto_trading_log.append(result)
+                                    st.rerun()
+                                else:
+                                    st.error(f"Trade failed: {result['reason']}")
+                        
+                        st.write(f"**Reason:** {signal['reason']}")
+                        
+                        # Auto-execute if auto trading is active and confidence is high enough
+                        if (auto_trader_status['is_active'] and 
+                            signal['confidence'] >= st.session_state.auto_trader.min_confidence):
+                            
+                            result = st.session_state.auto_trader.execute_trade(signal)
+                            if result['status'] == 'executed':
+                                st.session_state.auto_trading_log.append(result)
+                                st.info(f"Auto-executed: {result['action']} {result['size']} lots at {result['price']:.5f}")
+            else:
+                st.info("No entry points detected at this time.")
+    
+    # Auto trading log
+    st.subheader("📋 Auto Trading Log")
+    
+    if st.session_state.auto_trading_log:
+        log_df = pd.DataFrame(st.session_state.auto_trading_log)
+        log_df['timestamp'] = pd.to_datetime(log_df['timestamp'])
+        log_df = log_df.sort_values('timestamp', ascending=False)
+        
+        # Display recent trades
+        st.dataframe(log_df[['timestamp', 'symbol', 'action', 'size', 'price', 'strategy', 'status']], 
+                    use_container_width=True)
+        
+        # Clear log button
+        if st.button("🗑️ Clear Log"):
+            st.session_state.auto_trading_log = []
+            st.rerun()
+    else:
+        st.info("No auto trades executed yet.")
+    
+    # WhatsApp Share for Auto Trading
+    st.subheader("📱 Share Auto Trading Status")
+    col1, col2 = st.columns([3, 1])
+    
+    with col1:
+        st.write("Share your automated trading setup and recent performance")
+    
+    with col2:
+        portfolio_balance = st.session_state.portfolio.get_equity()
+        recent_trades = len(st.session_state.auto_trading_log)
+        
+        auto_trading_message = f"🤖 Auto Trading Report\n\n"
+        auto_trading_message += f"📊 Portfolio: {format_currency(portfolio_balance)}\n"
+        auto_trading_message += f"🎯 Status: {'ACTIVE' if auto_trader_status['is_active'] else 'INACTIVE'}\n"
+        auto_trading_message += f"📈 Strategies: {len(auto_trader_status['active_strategies'])}\n"
+        auto_trading_message += f"💼 Recent Trades: {recent_trades}\n"
+        auto_trading_message += f"⚡ Risk/Trade: {auto_trader_status['risk_per_trade']:.1f}%\n\n"
+        auto_trading_message += f"🚀 Powered by AI Trading Bot"
+        
+        auto_trading_button = create_whatsapp_share_button(auto_trading_message, "Share Auto Trading")
+        st.markdown(auto_trading_button, unsafe_allow_html=True)
 
 elif page == "💼 Portfolio":
     st.header("Portfolio Management")

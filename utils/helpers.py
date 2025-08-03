@@ -299,9 +299,7 @@ def create_whatsapp_share_button(message, button_text="Share on WhatsApp"):
             border-radius: 5px;
             font-weight: bold;
             font-size: 14px;
-            transition: background-color 0.3s;
-        " onmouseover="this.style.backgroundColor='#128C7E'" 
-           onmouseout="this.style.backgroundColor='#25D366'">
+        ">
             📱 {button_text}
         </a>
     </div>
